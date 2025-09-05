@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Ajedrez Matemático Educativo</title>
+
+    <!--Hoja de estilos-->
+    <style>
+        body {
+            font-family: sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+        }
+
+        h2 {
+            margin-top: 20px;
+        }
+
+        #turno {
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        #tablero {
+            display: grid;
+            grid-template-columns: repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px);
+            margin: 5px auto;
+            border: 2px solid #333;
+            width: 480px;
+            height: 480px;
+            margin-left: 350px;
+            margin-bottom: 50px;
+        }
+
+        .casilla {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+        }
+
+        .blanca {
+            background-color: #f0d9b5;
+        }
+
+        .negra {
+            background-color: #b58863;
+            color: white;
+        }
+
+        .seleccionada {
+            outline: 2px solid #00aaff;
+        }
+
+        .movible {
+            box-shadow: 0 0 0 3px #00aaff inset;
+        }
+
+        .capturable {
+            box-shadow: 0 0 0 3px #ff4444 inset;
+        }
+
+        .pieza-img {
+            width: 40px;
+            height: 40px;
+            pointer-events: none;
+        }
+
+        #modal {
+            display: none;
+            position: fixed;
+            top: 30%;
+            left: 50%;
+            transform: translate(-50%, -30%);
+            background: white;
+            border: 2px solid #333;
+            padding: 20px;
+            z-index: 10;
+        }
+
+        #modal input {
+            width: 60px;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+
+        #modal button {
+            margin-top: 10px;
+            padding: 5px 10px;
+            font-size: 14px;
+        }
+        /*.titulo{
+            right: 500px;
+            top: 50px;
+        }
+        #turno{
+            right: 500px;
+            top: 70px;
+        }*/
+    </style>
+</head>
+
+<!--Cuerpo del documento o contenido-->
+
+<body>
+    <h2 class="titulo">Ajedrez Matemático Educativo</h2>
+     <h2 class="titulo">Elaborado por: Walter</h2>
+    <div id="turno">Turno: Blancas</div>
+    <div id="tablero"></div>
+    <div id="modal">
+        <p id="pregunta"></p>
+        <input type="number" id="respuesta">
+        <br>
+        <button onclick="verificarRespuesta()">Verificar</button>
+    </div>
+
+    <!--Scrip de funcionalidad y renderizado del tablero-->
+    <script>
+
+        // Definición de piezas y estado inicial del tablero
+        const piezasSVG = {
+            'P': 'https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg',
+            'R': 'https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg',
+            'N': 'https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg',
+            'B': 'https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg',
+            'Q': 'https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg',
+            'K': 'https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg',
+            'p': 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg',
+            'r': 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg',
+            'n': 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg',
+            'b': 'https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg',
+            'q': 'https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg',
+            'k': 'https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg'
+        };
+        // Mapeo de colores de las piezas
+        const piezasColor = {
+            'P': 'blanca', 'R': 'blanca', 'N': 'blanca', 'B': 'blanca', 'Q': 'blanca', 'K': 'blanca',
+            'p': 'negra', 'r': 'negra', 'n': 'negra', 'b': 'negra', 'q': 'negra', 'k': 'negra'
+        };
+        // Estado inicial del tablero
+        let tableroEstado = [
+            ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'],
+            ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'],
+            ['', '', '', '', '', '', '', ''],
+            ['', '', '', '', '', '', '', ''],
+            ['', '', '', '', '', '', '', ''],
+            ['', '', '', '', '', '', '', ''],
+            ['P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'],
+            ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R']
+        ];
+        // Variables de estado del juego
+        let turno = 'blanca';
+        let seleccion = null;
+        let movidasLegales = [];
+        let resultadoCorrecto = 0;
+        let destinoPendiente = null;
+        let origenPendiente = null;
+        let capturaPendiente = false;
+
+        // Drag & Drop variables
+        let dragPieza = null;
+        let dragOrigen = null;
+
+        // Funciones principales
+        function renderTablero() {
+            const tablero = document.getElementById("tablero");
+            tablero.innerHTML = '';
+            for (let fila = 0; fila < 8; fila++) {
+                for (let col = 0; col < 8; col++) {
+                    const casilla = document.createElement("div");
+                    casilla.className = "casilla " + ((fila + col) % 2 === 0 ? "blanca" : "negra");
+                    casilla.dataset.fila = fila;
+                    casilla.dataset.col = col;
+                    const pieza = tableroEstado[fila][col];
+                    if (pieza) {
+                        const img = document.createElement("img");
+                        img.src = piezasSVG[pieza];
+                        img.className = "pieza-img";
+                        img.draggable = piezasColor[pieza] === turno; // Solo piezas del turno actual
+                        img.ondragstart = (e) => onDragStart(e, fila, col, pieza);
+                        casilla.appendChild(img);
+                    }
+                    if (seleccion && seleccion.fila === fila && seleccion.col === col) {
+                        casilla.classList.add("seleccionada");
+                    }
+                    if (movidasLegales.some(m => m.fila === fila && m.col === col)) {
+                        if (tableroEstado[fila][col] && piezasColor[tableroEstado[fila][col]] !== turno) {
+                            casilla.classList.add("capturable");
+                        } else {
+                            casilla.classList.add("movible");
+                        }
+                    }
+                    casilla.onclick = () => casillaClick(fila, col);
+
+                    // Drag & Drop events
+                    casilla.ondragover = (e) => onDragOver(e, fila, col);
+                    casilla.ondrop = (e) => onDrop(e, fila, col);
+
+                    tablero.appendChild(casilla);
+                }
+            }
+        }
+
+        // Drag & Drop handlers
+        function onDragStart(e, fila, col, pieza) {
+            dragPieza = pieza;
+            dragOrigen = { fila, col };
+            seleccion = { fila, col };
+            movidasLegales = calcularMovidasLegales(fila, col, pieza);
+        }
+
+        function onDragOver(e, fila, col) {
+            if (dragPieza && movidasLegales.some(m => m.fila === fila && m.col === col)) {
+                e.preventDefault();
+            }
+        }
+
+        function onDrop(e, fila, col) {
+            if (dragPieza && movidasLegales.some(m => m.fila === fila && m.col === col)) {
+                destinoPendiente = { fila, col };
+                origenPendiente = { ...dragOrigen };
+                capturaPendiente = !!tableroEstado[fila][col];
+                dragPieza = null;
+                dragOrigen = null;
+                mostrarDesafio();
+            }
+        }
+        // Manejo de clicks
+        function casillaClick(fila, col) {
+            const pieza = tableroEstado[fila][col];
+            if (seleccion) {
+                // Si es movimiento legal
+                if (movidasLegales.some(m => m.fila === fila && m.col === col)) {
+                    destinoPendiente = { fila, col };
+                    origenPendiente = { ...seleccion };
+                    capturaPendiente = !!tableroEstado[fila][col];
+                    mostrarDesafio();
+                    return;
+                }
+                // Si selecciona otra pieza propia
+                if (pieza && piezasColor[pieza] === turno) {
+                    seleccion = { fila, col };
+                    movidasLegales = calcularMovidasLegales(fila, col, pieza);
+                    renderTablero();
+                    return;
+                }
+                // Deseleccionar
+                seleccion = null;
+                movidasLegales = [];
+                renderTablero();
+                return;
+            }
+            // Selecciona pieza propia
+            if (pieza && piezasColor[pieza] === turno) {
+                seleccion = { fila, col };
+                movidasLegales = calcularMovidasLegales(fila, col, pieza);
+                renderTablero();
+            }
+        }
+        // Mostrar desafío matemático
+        function mostrarDesafio() {
+            const a = Math.floor(Math.random() * 10 + 1);
+            const b = Math.floor(Math.random() * 10 + 1);
+            const ops = ['+', '-', '/'];
+            const op = ops[Math.floor(Math.random() * ops.length)];
+            resultadoCorrecto = eval(`${a}${op}${b}`);
+            document.getElementById("pregunta").textContent = `¿Cuánto es ${a} ${op} ${b}?`;
+            document.getElementById("respuesta").value = '';
+            document.getElementById("modal").style.display = "block";
+        }
+        // Verificar respuesta y mover pieza
+        function verificarRespuesta() {
+            const r = parseFloat(document.getElementById("respuesta").value);
+            if (Math.abs(r - resultadoCorrecto) < 0.01) {
+                document.getElementById("modal").style.display = "none";
+                moverPieza();
+            } else {
+                alert("Respuesta incorrecta. Intenta de nuevo.");
+            }
+        }
+        // Mover pieza en el tablero
+        function moverPieza() {
+            const { fila: of, col: oc } = origenPendiente;
+            const { fila: df, col: dc } = destinoPendiente;
+            tableroEstado[df][dc] = tableroEstado[of][oc];
+            tableroEstado[of][oc] = '';
+            seleccion = null;
+            movidasLegales = [];
+            turno = turno === 'blanca' ? 'negra' : 'blanca';
+            document.getElementById("turno").textContent = `Turno: ${turno.charAt(0).toUpperCase() + turno.slice(1)}`;
+            destinoPendiente = null;
+            origenPendiente = null;
+            capturaPendiente = false;
+            renderTablero();
+        }
+
+        // Reglas básicas de movimiento (sin jaque, sin enroque, sin promoción)
+        function calcularMovidasLegales(fila, col, pieza) {
+            const movidas = [];
+            const color = piezasColor[pieza];
+            if (pieza.toLowerCase() === 'p') {
+                // Peón
+                const dir = color === 'blanca' ? -1 : 1;
+                const startRow = color === 'blanca' ? 6 : 1;
+                // Adelante
+                if (tableroEstado[fila + dir] && !tableroEstado[fila + dir][col]) {
+                    movidas.push({ fila: fila + dir, col });
+                    // Doble avance
+                    if (fila === startRow && !tableroEstado[fila + 2 * dir][col]) {
+                        movidas.push({ fila: fila + 2 * dir, col });
+                    }
+                }
+                // Captura
+                for (let dc of [-1, 1]) {
+                    if (tableroEstado[fila + dir] && tableroEstado[fila + dir][col + dc]) {
+                        const target = tableroEstado[fila + dir][col + dc];
+                        if (target && piezasColor[target] !== color) {
+                            movidas.push({ fila: fila + dir, col: col + dc });
+                        }
+                    }
+                }
+            } else if (pieza.toLowerCase() === 'n') {
+                // Caballo
+                for (let [df, dc] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) {
+                    const nf = fila + df, nc = col + dc;
+                    if (nf >= 0 && nf < 8 && nc >= 0 && nc < 8) {
+                        const target = tableroEstado[nf][nc];
+                        if (!target || piezasColor[target] !== color) {
+                            movidas.push({ fila: nf, col: nc });
+                        }
+                    }
+                }
+            } else if (pieza.toLowerCase() === 'b') {
+                // Alfil
+                for (let [df, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+                    for (let i = 1; i < 8; i++) {
+                        const nf = fila + df * i, nc = col + dc * i;
+                        if (nf < 0 || nf > 7 || nc < 0 || nc > 7) break;
+                        const target = tableroEstado[nf][nc];
+                        if (!target) {
+                            movidas.push({ fila: nf, col: nc });
+                        } else {
+                            if (piezasColor[target] !== color) movidas.push({ fila: nf, col: nc });
+                            break;
+                        }
+                    }
+                }
+            } else if (pieza.toLowerCase() === 'r') {
+                // Torre
+                for (let [df, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    for (let i = 1; i < 8; i++) {
+                        const nf = fila + df * i, nc = col + dc * i;
+                        if (nf < 0 || nf > 7 || nc < 0 || nc > 7) break;
+                        const target = tableroEstado[nf][nc];
+                        if (!target) {
+                            movidas.push({ fila: nf, col: nc });
+                        } else {
+                            if (piezasColor[target] !== color) movidas.push({ fila: nf, col: nc });
+                            break;
+                        }
+                    }
+                }
+            } else if (pieza.toLowerCase() === 'q') {
+                // Reina
+                for (let [df, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    for (let i = 1; i < 8; i++) {
+                        const nf = fila + df * i, nc = col + dc * i;
+                        if (nf < 0 || nf > 7 || nc < 0 || nc > 7) break;
+                        const target = tableroEstado[nf][nc];
+                        if (!target) {
+                            movidas.push({ fila: nf, col: nc });
+                        } else {
+                            if (piezasColor[target] !== color) movidas.push({ fila: nf, col: nc });
+                            break;
+                        }
+                    }
+                }
+            } else if (pieza.toLowerCase() === 'k') {
+                // Rey
+                for (let [df, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const nf = fila + df, nc = col + dc;
+                    if (nf >= 0 && nf < 8 && nc >= 0 && nc < 8) {
+                        const target = tableroEstado[nf][nc];
+                        if (!target || piezasColor[target] !== color) {
+                            movidas.push({ fila: nf, col: nc });
+                        }
+                    }
+                }
+            }
+            return movidas;
+        }
+
+        renderTablero();
+    </script>
+</body>
+
+</html>
